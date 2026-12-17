@@ -1,0 +1,3183 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090d18">
+  <title>游戏王卡组构筑查看器</title>
+
+  <!--
+    网页图标：自动读取同目录下的 ico.png。
+    如果该文件不存在，则不做任何改动，保持浏览器默认图标。
+    换图标时直接替换 ico.png，然后强制刷新（Ctrl+F5）。
+  -->
+  <script>
+    (function () {
+      var probe = new Image();
+
+      probe.onload = function () {
+        var link = document.querySelector('link[rel="icon"]');
+
+        if (!link) {
+          link = document.createElement("link");
+          link.rel = "icon";
+          document.head.appendChild(link);
+        }
+
+        link.type = "image/png";
+        link.href = "ico.png";
+      };
+
+      probe.src = "ico.png";
+    })();
+  </script>
+
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #090d18;
+      --panel: #121a2b;
+      --border: #2a3854;
+      --text: #edf2ff;
+      --muted: #91a0bd;
+      --primary: #7c5cff;
+      --primary-2: #9a7fff;
+      --danger: #ff6f7d;
+      --warn: #ffcf8a;
+      --radius: 16px;
+      --page-gap: 32px;
+
+      /* 电脑端卡图尺寸（!thumb2 = 82×120） */
+      --card-w: 82px;
+      --card-h: 120px;
+      --card-gap: 8px;
+
+      /* 详情弹窗卡图宽度（!half = 200×290） */
+      --detail-w: 200px;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    [hidden] { display: none !important; }
+
+    html {
+      -webkit-text-size-adjust: 100%;
+      text-size-adjust: 100%;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      min-height: 100dvh;
+      color: var(--text);
+      background:
+        radial-gradient(circle at 15% 0%, #243052 0, transparent 35%),
+        radial-gradient(circle at 90% 15%, #302354 0, transparent 32%),
+        var(--bg);
+      font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC",
+                   system-ui, sans-serif;
+    }
+
+    button, input, textarea { font: inherit; }
+
+    button {
+      min-height: 44px;
+      border: 0;
+      border-radius: 10px;
+      padding: 11px 18px;
+      color: #fff;
+      background: linear-gradient(135deg, var(--primary), #5b42d9);
+      cursor: pointer;
+      font-weight: 700;
+      transition: transform .15s, opacity .15s;
+    }
+
+    button:hover:not(:disabled) {
+      transform: translateY(-1px);
+      opacity: .92;
+    }
+
+    button:disabled {
+      cursor: wait;
+      opacity: .55;
+      transform: none;
+    }
+
+    button.secondary {
+      color: #d8e1f3;
+      background: #283650;
+    }
+
+    button.stop {
+      color: #fff;
+      background: linear-gradient(135deg, #d9485f, #a92b45);
+    }
+
+    .container {
+      width: min(1480px, calc(100% - var(--page-gap)));
+      margin: 0 auto;
+      padding: 30px 0 50px;
+    }
+
+    .page-header { margin-bottom: 24px; }
+
+    .page-header h1 {
+      margin: 0 0 8px;
+      font-size: clamp(24px, 4vw, 42px);
+      line-height: 1.25;
+    }
+
+    .page-header p {
+      margin: 0;
+      color: var(--muted);
+      line-height: 1.7;
+      font-size: clamp(13px, 1.4vw, 16px);
+    }
+
+    .page-header .api-note {
+      margin-top: 4px;
+      color: var(--warn);
+      font-weight: 700;
+    }
+
+    .panel {
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: rgba(18, 26, 43, .94);
+      box-shadow: 0 16px 50px rgba(0, 0, 0, .22);
+    }
+
+    .uploader {
+      padding: 28px;
+      text-align: center;
+      border-style: dashed;
+    }
+
+    .uploader.dragging {
+      border-color: var(--primary-2);
+      background: #1c2440;
+    }
+
+    .uploader h2,
+    .text-deck h2,
+    .batch-deck h2 {
+      margin: 0 0 8px;
+      font-size: clamp(17px, 2.2vw, 21px);
+      line-height: 1.4;
+    }
+
+    .uploader p,
+    .text-deck p,
+    .batch-deck p {
+      margin: 9px 0 18px;
+      color: var(--muted);
+      line-height: 1.7;
+      font-size: clamp(13px, 1.4vw, 15px);
+    }
+
+    .file-label {
+      display: inline-block;
+      min-height: 44px;
+      padding: 11px 18px;
+      border-radius: 10px;
+      color: #fff;
+      background: linear-gradient(135deg, var(--primary), #5b42d9);
+      cursor: pointer;
+      font-weight: 700;
+      line-height: 1.4;
+    }
+
+    .text-deck,
+    .batch-deck {
+      margin-top: 18px;
+      padding: 24px;
+    }
+
+    .text-deck textarea {
+      display: block;
+      width: 100%;
+      min-height: 180px;
+      resize: vertical;
+      padding: 14px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      outline: none;
+      color: var(--text);
+      background: #0c1322;
+      font-family: Consolas, monospace;
+      font-size: 14px;
+      line-height: 1.6;
+    }
+
+    .text-deck textarea:focus {
+      border-color: var(--primary-2);
+    }
+
+    .text-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    .notice {
+      margin: 14px 4px;
+      color: var(--muted);
+      line-height: 1.7;
+      font-size: clamp(13px, 1.4vw, 15px);
+    }
+
+    .notice.error { color: var(--danger); }
+
+    /* ---------- 批量生成 ---------- */
+
+    .batch-drop {
+      padding: 22px 16px;
+      border: 1px dashed var(--border);
+      border-radius: 12px;
+      text-align: center;
+      background: #0e1626;
+      transition: border-color .2s, background .2s;
+    }
+
+    .batch-drop.dragging {
+      border-color: var(--primary-2);
+      background: #1c2440;
+    }
+
+    .batch-drop .hint {
+      display: block;
+      margin-top: 10px;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.6;
+    }
+
+    .batch-file-list {
+      margin: 14px 0 0;
+      padding: 0;
+      list-style: none;
+      max-height: 180px;
+      overflow: auto;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: #0c1322;
+    }
+
+    .batch-file-list:empty { display: none; }
+
+    .batch-file-list li {
+      padding: 8px 12px;
+      border-bottom: 1px solid #1b2740;
+      color: #c6d1e6;
+      font-size: 13px;
+      line-height: 1.5;
+      overflow-wrap: anywhere;
+    }
+
+    .batch-file-list li:last-child { border-bottom: 0; }
+
+    #deckView { margin-top: 26px; }
+
+    .board {
+      width: 100%;
+      max-width: 1000px;
+      margin: 0 auto;
+    }
+
+    .board-header {
+      margin-bottom: 20px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .board-title-row {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 20px;
+    }
+
+    .board-title {
+      margin: 0;
+      font-size: clamp(20px, 3vw, 34px);
+      line-height: 1.3;
+      overflow-wrap: anywhere;
+    }
+
+    .board-date {
+      flex: 0 0 auto;
+      padding-top: 6px;
+      color: var(--muted);
+      font-size: clamp(12px, 1.2vw, 15px);
+      line-height: 1.6;
+      white-space: nowrap;
+    }
+
+    .board-subtitle {
+      margin-top: 8px;
+      color: var(--muted);
+      font-size: clamp(12px, 1.5vw, 18px);
+      line-height: 1.6;
+    }
+
+    .board-section { margin-bottom: 24px; }
+
+    .board-section-heading {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 6px 18px;
+      margin-bottom: 10px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .board-section-heading h3 {
+      margin: 0;
+      font-size: clamp(16px, 2vw, 24px);
+      line-height: 1.4;
+    }
+
+    .board-section-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px 18px;
+      color: var(--muted);
+      font-size: clamp(11px, 1.3vw, 16px);
+      line-height: 1.6;
+    }
+
+    .board-footer {
+      margin-top: 8px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+      color: #c7d2e8;
+      font-size: clamp(13px, 1.2vw, 15px);
+      line-height: 1.6;
+    }
+
+    /* ---------- 卡图区域：每行固定 10 张，不合并 ---------- */
+
+    .card-scroll {
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: thin;
+      scrollbar-color: #33415e transparent;
+    }
+
+    .card-grid {
+      display: grid;
+      grid-template-columns: repeat(10, var(--card-w));
+      gap: var(--card-gap);
+      width: max-content;
+      padding-bottom: 2px;
+    }
+
+    .deck-card {
+      position: relative;
+      width: var(--card-w);
+      min-width: 0;
+      overflow: hidden;
+      border-radius: 5px;
+      background: #202b42;
+      cursor: pointer;
+      transition: transform .15s, box-shadow .15s;
+    }
+
+    .deck-card:hover,
+    .deck-card:focus-visible {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 18px rgba(0, 0, 0, .35);
+      outline: none;
+    }
+
+    .card-art {
+      position: relative;
+      width: var(--card-w);
+      height: var(--card-h);
+      overflow: hidden;
+      background: #202b42;
+    }
+
+    .card-art img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .card-art.no-image::after {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      content: "?";
+      color: #a6b4cf;
+      background: repeating-linear-gradient(
+        135deg, #172139 0 10px, #1c2842 10px 20px
+      );
+      font-size: 20px;
+      font-weight: 700;
+    }
+
+    .empty-section {
+      padding: 20px;
+      border: 1px dashed var(--border);
+      border-radius: 10px;
+      color: var(--muted);
+      text-align: center;
+      font-size: 14px;
+    }
+
+    /* ---------- 导出设置 ---------- */
+
+    .export-panel {
+      margin-top: 26px;
+      padding: 24px;
+    }
+
+    .export-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 16px;
+    }
+
+    .field label {
+      display: block;
+      margin-bottom: 7px;
+      color: #c6d1e6;
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .field input[type="text"] {
+      width: 100%;
+      min-height: 44px;
+      padding: 11px 13px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      outline: none;
+      color: var(--text);
+      background: #0c1322;
+      font-size: 16px; /* 防止 iOS 自动放大页面 */
+    }
+
+    .field input[type="text"]:focus {
+      border-color: var(--primary-2);
+    }
+
+    .field small {
+      display: block;
+      margin-top: 6px;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.6;
+    }
+
+    .switch {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-height: 44px;
+      color: #d8e1f3;
+      cursor: pointer;
+      user-select: none;
+      font-size: 14px;
+    }
+
+    .switch input {
+      width: 20px;
+      height: 20px;
+      accent-color: var(--primary);
+    }
+
+    .export-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 18px;
+    }
+
+    .export-hint {
+      margin: 14px 0 0;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.7;
+    }
+
+    .advanced { margin-top: 16px; }
+
+    .advanced summary {
+      color: #b9a8ff;
+      cursor: pointer;
+      font-size: 14px;
+      padding: 6px 0;
+    }
+
+    .advanced .field { margin-top: 14px; }
+
+    .export-status {
+      min-height: 24px;
+      margin-top: 14px;
+      color: #c5b9ff;
+      line-height: 1.6;
+      font-size: 14px;
+    }
+
+    footer {
+      margin-top: 38px;
+      padding-top: 18px;
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.8;
+    }
+
+    footer a { color: #b9a8ff; }
+
+    /* ---------- 详情弹窗 ---------- */
+
+    .modal {
+      position: fixed;
+      z-index: 100;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      padding: 20px;
+      background: rgba(3, 6, 13, .82);
+      backdrop-filter: blur(7px);
+      -webkit-backdrop-filter: blur(7px);
+    }
+
+    .modal-box {
+      position: relative;
+      display: grid;
+      grid-template-columns: var(--detail-w) minmax(0, 1fr);
+      gap: 20px;
+      width: min(860px, 100%);
+      max-height: calc(100vh - 40px);
+      max-height: calc(100dvh - 40px);
+      padding: 24px;
+      overflow: auto;
+      border: 1px solid #394767;
+      border-radius: 18px;
+      background: #131c2e;
+      box-shadow: 0 25px 90px #000;
+    }
+
+    .modal-box > img {
+      width: var(--detail-w);
+      height: auto;
+      align-self: start;
+      border-radius: 8px;
+      background: #202b42;
+    }
+
+    .modal-close {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      width: 40px;
+      height: 40px;
+      min-height: 40px;
+      padding: 0;
+      border-radius: 50%;
+      background: #27344d;
+      font-size: 24px;
+      line-height: 1;
+    }
+
+    .modal-content h2 {
+      margin: 4px 48px 12px 0;
+      font-size: clamp(18px, 2.4vw, 25px);
+      line-height: 1.4;
+      overflow-wrap: anywhere;
+    }
+
+    .types {
+      margin-bottom: 16px;
+      color: #c7b7ff;
+      white-space: pre-line;
+      line-height: 1.7;
+      font-size: 14px;
+    }
+
+    .effect {
+      margin: 13px 0;
+      padding: 14px;
+      border-radius: 10px;
+      color: #d5deef;
+      background: #0d1422;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      line-height: 1.8;
+      font-size: 14px;
+    }
+
+    .modal-note {
+      color: #ffc0c7;
+      font-size: 13px;
+      line-height: 1.7;
+    }
+
+    .modal-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 18px;
+    }
+
+    .modal-actions a {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+      padding: 10px 15px;
+      border-radius: 9px;
+      color: #fff;
+      background: #314363;
+      text-decoration: none;
+      font-size: 14px;
+    }
+
+    /* ---------- 触屏设备：取消悬停动效 ---------- */
+
+    @media (hover: none) {
+      .deck-card:hover {
+        transform: none;
+        box-shadow: none;
+      }
+
+      button:hover:not(:disabled) {
+        transform: none;
+      }
+    }
+
+    /* ---------- 移动端适配 ---------- */
+
+    @media (max-width: 760px) {
+      :root {
+        --radius: 14px;
+        --page-gap: 20px;
+
+        /* 手机端改用更小的 !thumb（44×64） */
+        --card-w: 44px;
+        --card-h: 64px;
+        --card-gap: 4px;
+      }
+
+      .container {
+        width: calc(100% - var(--page-gap));
+        padding: 18px 0 40px;
+      }
+
+      .page-header { margin-bottom: 18px; }
+
+      .page-header h1 { font-size: 22px; }
+
+      .page-header p { font-size: 13px; }
+
+      .uploader { padding: 20px 14px; }
+
+      .text-deck,
+      .batch-deck {
+        margin-top: 12px;
+        padding: 18px 14px;
+      }
+
+      .text-deck textarea {
+        min-height: 150px;
+        font-size: 13px;
+      }
+
+      /* 按钮改为整行，方便手指点击 */
+      .file-label,
+      .text-actions button,
+      .export-actions button {
+        display: block;
+        width: 100%;
+        text-align: center;
+      }
+
+      .text-actions,
+      .export-actions { gap: 8px; }
+
+      .card-art.no-image::after { font-size: 14px; }
+
+      .board-header {
+        margin-bottom: 14px;
+        padding-bottom: 12px;
+      }
+
+      .board-title-row {
+        flex-direction: column;
+        gap: 4px;
+      }
+
+      .board-date {
+        padding-top: 0;
+        font-size: 12px;
+        white-space: normal;
+      }
+
+      .board-subtitle {
+        margin-top: 6px;
+        font-size: 12px;
+      }
+
+      .board-section { margin-bottom: 20px; }
+
+      .board-section-heading {
+        gap: 4px 12px;
+        margin-bottom: 8px;
+        padding-bottom: 7px;
+      }
+
+      .board-section-meta {
+        gap: 2px 12px;
+        font-size: 11px;
+      }
+
+      .board-footer {
+        margin-top: 4px;
+        padding-top: 12px;
+        font-size: 13px;
+      }
+
+      .export-panel {
+        margin-top: 18px;
+        padding: 18px 14px;
+      }
+
+      .export-grid {
+        grid-template-columns: 1fr;
+        gap: 12px;
+      }
+
+      .export-hint { font-size: 12px; }
+
+      footer { font-size: 12px; }
+
+      /* 详情弹窗改为底部抽屉 */
+      .modal {
+        padding: 0;
+        place-items: end center;
+      }
+
+      .modal-box {
+        grid-template-columns: 1fr;
+        gap: 14px;
+        width: 100%;
+        max-height: 92vh;
+        max-height: 92dvh;
+        padding: 20px 16px calc(24px + env(safe-area-inset-bottom));
+        border-radius: 18px 18px 0 0;
+        border-bottom: 0;
+      }
+
+      .modal-box > img {
+        width: min(200px, 62%);
+        margin: 0 auto;
+      }
+
+      .modal-content h2 {
+        margin-right: 44px;
+        font-size: 18px;
+      }
+
+      .modal-actions a {
+        flex: 1 1 auto;
+        justify-content: center;
+      }
+    }
+
+    /* 平板：中等尺寸 */
+    @media (min-width: 761px) and (max-width: 1100px) {
+      .modal-box {
+        grid-template-columns: var(--detail-w) minmax(0, 1fr);
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <header class="page-header">
+      <h1>游戏王卡组构筑查看器</h1>
+      <p>上传 YDK 文件或粘贴卡组内容，查看卡组构成并导出 PNG 构筑图片。</p>
+      <p class="api-note">使用百鸽API接口，流量有限，请节约使用。</p>
+    </header>
+
+    <section id="dropZone" class="panel uploader">
+      <h2>选择或拖入 .ydk 文件</h2>
+      <p>文件只在浏览器本地解析；卡片密码将用于向百鸽及卡图 CDN 请求资料。</p>
+      <input id="fileInput" type="file" accept=".ydk,text/plain" hidden>
+      <label class="file-label" for="fileInput">选择 .ydk 文件</label>
+    </section>
+
+    <section class="panel text-deck">
+      <h2>或直接粘贴卡组内容</h2>
+      <p>
+        支持完整 YDK 内容，也支持每行输入卡片密码。
+        纯密码输入时，额外卡组怪兽会自动放入额外卡组。
+      </p>
+
+      <textarea
+        id="deckTextInput"
+        spellcheck="false"
+        placeholder="#main&#10;89631139&#10;&#10;#extra&#10;卡片密码&#10;&#10;!side&#10;卡片密码"
+      ></textarea>
+
+      <div class="text-actions">
+        <button id="parseTextBtn" type="button">解析文本并显示卡组</button>
+        <button id="clearTextBtn" class="secondary" type="button">清空输入</button>
+      </div>
+    </section>
+
+    <section class="panel batch-deck">
+      <h2>批量生成构筑图片（一次最多 10 个）</h2>
+      <p>
+        选择或拖入多个 .ydk 文件，为每个文件各生成一张构筑图片，
+        并以 ZIP 压缩包下载。压缩包内图片的文件名与对应的 .ydk 文件名一致。<br>
+        图片标题固定为各自的 .ydk 文件名；决斗者名称与日期开关沿用上方的设置。
+      </p>
+
+      <div id="batchDropZone" class="batch-drop">
+        <input
+          id="batchFileInput"
+          type="file"
+          accept=".ydk,text/plain"
+          multiple
+          hidden
+        >
+        <label class="file-label" for="batchFileInput">选择多个 .ydk 文件</label>
+        <span class="hint">也可以把多个 .ydk 文件直接拖到这里</span>
+      </div>
+
+      <ul id="batchFileList" class="batch-file-list"></ul>
+
+      <div class="text-actions">
+        <button id="batchExportBtn" type="button">批量生成并下载 ZIP</button>
+        <button id="batchClearBtn" class="secondary" type="button" hidden>
+          清空列表
+        </button>
+      </div>
+
+      <div id="batchStatus" class="export-status" aria-live="polite"></div>
+    </section>
+
+    <div id="notice" class="notice" aria-live="polite"></div>
+
+    <section id="deckView" hidden>
+      <div id="deckBoard"></div>
+
+      <div class="panel export-panel">
+        <div class="export-grid">
+          <div class="field">
+            <label for="titleInput">图片标题</label>
+            <input id="titleInput" type="text" maxlength="100">
+            <small id="titleHint"></small>
+          </div>
+
+          <div class="field">
+            <label for="duelistInput">决斗者名称</label>
+            <input
+              id="duelistInput"
+              type="text"
+              maxlength="50"
+              placeholder="不输入则不显示"
+            >
+          </div>
+
+          <div class="field">
+            <label class="switch">
+              <input id="showDateToggle" type="checkbox">
+              <span>在图片中显示日期时间</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="export-actions">
+          <button id="exportBtn" type="button">生成并保存 PNG</button>
+        </div>
+
+        <p class="export-hint">
+          相同卡片不会合并，网页与导出图片均为每行 10 张。<br>
+          电脑端网页卡图使用 !thumb2（82×120），
+          手机端自动改用 !thumb（44×64），均按原始尺寸显示。<br>
+          导出图片统一使用 !thumb（44×64）按原始像素绘制，因此文件小、生成快。<br>
+          异画卡会按百鸽返回的原画资料进行卡种统计。<br>
+          导出过程中按钮会变成“停止”，点击可中止。
+        </p>
+
+        <details class="advanced">
+          <summary>图片代理设置</summary>
+          <div class="field">
+            <label for="proxyInput">图片代理地址</label>
+            <input
+              id="proxyInput"
+              type="text"
+              value="https://images.weserv.nl/?url="
+            >
+            <small>
+              卡图无法直接跨域读取时会自动使用此代理。
+              代理地址后面会拼接经过编码的卡图地址。清空则不使用代理。
+            </small>
+          </div>
+        </details>
+
+        <div id="exportStatus" class="export-status" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <footer>
+      开源地址：<a
+        href="https://github.com/MasterYuten/ygodeck2pics"
+        target="_blank"
+        rel="noopener"
+      >https://github.com/MasterYuten/ygodeck2pics</a><br>
+      相同卡片不会合并，每张卡单独显示，每行固定 10 张。<br>
+      主卡组不能超过 60 张，额外卡组和副卡组分别不能超过 15 张。<br>
+      资料来源：<a
+        href="https://ygocdb.com/"
+        target="_blank"
+        rel="noopener"
+      >百鸽 YGOCDB</a>。<br>
+      站长：神之吹息。版本：1.00
+    </footer>
+  </main>
+
+  <div id="modal" class="modal" hidden>
+    <div class="modal-box" role="dialog" aria-modal="true">
+      <button id="modalClose" class="modal-close" aria-label="关闭">×</button>
+      <img id="modalImage" alt="卡片图片">
+      <div class="modal-content">
+        <h2 id="modalName"></h2>
+        <div id="modalTypes" class="types"></div>
+        <div id="modalDesc" class="effect"></div>
+        <div id="modalPdesc" class="effect" hidden></div>
+        <div id="modalNote" class="modal-note"></div>
+        <div class="modal-actions">
+          <a id="modalLink" target="_blank" rel="noopener">在百鸽中查看</a>
+          <button id="modalRetry" type="button" hidden>重试</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    "use strict";
+
+    const API_BASE = "https://ygocdb.com/api/v0/";
+    const ART_BASE = "https://cdn.233.momobako.com/ygopro/pics/";
+    const MAX_CONCURRENCY = 4;
+    const COLUMNS_PER_ROW = 10;
+    const MAX_BATCH_FILES = 10;
+    const $ = id => document.getElementById(id);
+
+    /* ---------------- 卡图尺寸设置 ---------------- */
+
+    // 电脑端网页列表：!thumb2（82×120）
+    const DISPLAY_ART_VARIANT = "!thumb2";
+
+    // 手机端网页列表：!thumb（44×64）
+    const MOBILE_ART_VARIANT = "!thumb";
+    const MOBILE_MEDIA_QUERY = "(max-width: 760px)";
+
+    // 详情弹窗：!half（200×290）
+    const DETAIL_ART_VARIANT = "!half";
+
+    // 导出的图片：!thumb（44×64），按原始像素绘制
+    const EXPORT_ART_VARIANT = "!thumb";
+    const EXPORT_ART_WIDTH = 44;
+    const EXPORT_ART_HEIGHT = 64;
+
+    const TYPE_MONSTER = 0x1;
+    const TYPE_SPELL = 0x2;
+    const TYPE_TRAP = 0x4;
+    const TYPE_FUSION = 0x40;
+    const TYPE_SYNCHRO = 0x2000;
+    const TYPE_XYZ = 0x800000;
+    const TYPE_LINK = 0x4000000;
+    const EXTRA_TYPES =
+      TYPE_FUSION | TYPE_SYNCHRO | TYPE_XYZ | TYPE_LINK;
+
+    const cardCache = new Map();
+    const cardInflight = new Map();
+
+    const imageCache = new Map();
+    const imageJobs = new Map();
+
+    let deck = null;
+    let cardObserver = null;
+    let parsing = false;
+    let exporting = false;
+    let exportRun = null;
+
+    let batchFiles = [];
+    let batchRun = null;
+
+    let prefetchVersion = 0;
+
+    let autoVersion = 0;
+    let autoActive = 0;
+    const autoQueue = [];
+    const autoQueued = new Set();
+
+    let modalPass = "";
+    let modalToken = 0;
+
+    function barePass(id) {
+      const value = String(id ?? "").trim();
+      return value.replace(/^0+(?=\d)/, "") || value || "0";
+    }
+
+    function normPass(id) {
+      return barePass(id).padStart(8, "0");
+    }
+
+    function cardArtUrl(pass, variant) {
+      return ART_BASE
+        + encodeURIComponent(barePass(pass))
+        + ".jpg" + (variant || "");
+    }
+
+    function cardWebUrl(pass) {
+      return "https://ygocdb.com/card/"
+        + encodeURIComponent(barePass(pass));
+    }
+
+    function setNotice(message, isError = false) {
+      $("notice").textContent = message;
+      $("notice").classList.toggle("error", isError);
+    }
+
+    function setBatchStatus(message, isError = false) {
+      const el = $("batchStatus");
+      el.textContent = message;
+      el.style.color = isError ? "var(--danger)" : "";
+    }
+
+    /* ---------------- 响应式卡图尺寸 ---------------- */
+
+    const mobileQuery = window.matchMedia
+      ? window.matchMedia(MOBILE_MEDIA_QUERY)
+      : null;
+
+    function currentDisplayVariant() {
+      return mobileQuery && mobileQuery.matches
+        ? MOBILE_ART_VARIANT
+        : DISPLAY_ART_VARIANT;
+    }
+
+    function applyDisplayVariant() {
+      const variant = currentDisplayVariant();
+
+      document.querySelectorAll("#deckBoard .deck-card").forEach(card => {
+        const image = card.querySelector(".card-art img");
+        const pass = card.dataset.pass;
+
+        if (image && pass) {
+          image.src = cardArtUrl(pass, variant);
+        }
+      });
+    }
+
+    if (mobileQuery) {
+      if (typeof mobileQuery.addEventListener === "function") {
+        mobileQuery.addEventListener("change", applyDisplayVariant);
+      } else if (typeof mobileQuery.addListener === "function") {
+        mobileQuery.addListener(applyDisplayVariant);
+      }
+    }
+
+    /* ---------------- API 与卡片资料 ---------------- */
+
+    function jsonp(url, timeout = 12000) {
+      return new Promise((resolve, reject) => {
+        const name =
+          "ygocdbCallback_" + Date.now() + "_"
+          + Math.random().toString(36).slice(2);
+
+        const script = document.createElement("script");
+        let finished = false;
+        let timer;
+
+        function cleanup() {
+          if (finished) return;
+          finished = true;
+          clearTimeout(timer);
+          script.remove();
+
+          try {
+            delete window[name];
+          } catch (_) {
+            window[name] = undefined;
+          }
+        }
+
+        window[name] = data => {
+          cleanup();
+          resolve(data);
+        };
+
+        script.onerror = () => {
+          cleanup();
+          reject(new Error("JSONP 请求失败"));
+        };
+
+        timer = setTimeout(() => {
+          cleanup();
+          reject(new Error("JSONP 请求超时"));
+        }, timeout);
+
+        script.src = url
+          + (url.includes("?") ? "&" : "?")
+          + "callback=" + encodeURIComponent(name);
+
+        document.head.appendChild(script);
+      });
+    }
+
+    async function apiJSON(url) {
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 12000);
+
+        try {
+          const response = await fetch(url, {
+            signal: controller.signal
+          });
+
+          if (!response.ok) {
+            throw new Error("HTTP " + response.status);
+          }
+
+          return await response.json();
+        } finally {
+          clearTimeout(timer);
+        }
+      } catch (_) {
+        return jsonp(url);
+      }
+    }
+
+    function compactCard(card) {
+      const text = card.text || {};
+
+      return {
+        id: card.id,
+        cid: card.cid,
+        cn_name: card.cn_name || "",
+        sc_name: card.sc_name || "",
+        md_name: card.md_name || "",
+        nwbbs_n: card.nwbbs_n || "",
+        cnocg_n: card.cnocg_n || "",
+        jp_name: card.jp_name || "",
+        en_name: card.en_name || "",
+        text: {
+          name: text.name || "",
+          types: text.types || "",
+          desc: text.desc || "",
+          pdesc: text.pdesc || ""
+        },
+        data: card.data || {}
+      };
+    }
+
+    function fallbackCard(pass) {
+      return {
+        id: pass,
+        __fallback: true,
+        text: {
+          types: "",
+          desc: "",
+          pdesc: ""
+        },
+        data: {}
+      };
+    }
+
+    function hasTypeData(card) {
+      const value = card?.data?.type;
+
+      if (value === undefined || value === null || value === "") {
+        return false;
+      }
+
+      return Number.isFinite(Number(value));
+    }
+
+    function looksLikeCard(card) {
+      if (!card || typeof card !== "object" || Array.isArray(card)) {
+        return false;
+      }
+
+      if (hasTypeData(card)) return true;
+
+      return Boolean(card.text && typeof card.text === "object");
+    }
+
+    // 异画卡的密码与本体不同，接口会返回本体资料。
+    // 这里保留 YDK 中的密码，卡图与“在百鸽中查看”链接仍指向异画。
+    function acceptCard(pass, card) {
+      const result = compactCard(card);
+
+      result.id = pass;
+      result.cid = card.cid ?? null;
+
+      cardCache.set(pass, result);
+      return result;
+    }
+
+    async function loadCard(pass) {
+      try {
+        const card = await apiJSON(
+          API_BASE + "card/"
+          + encodeURIComponent(pass) + "?show=all"
+        );
+
+        if (looksLikeCard(card)) {
+          return acceptCard(pass, card);
+        }
+      } catch (_) {
+        // 继续尝试检索接口。
+      }
+
+      try {
+        const result = await apiJSON(
+          API_BASE + "?search=" + encodeURIComponent(pass)
+        );
+
+        const list = Array.isArray(result?.result)
+          ? result.result
+          : [];
+
+        const card =
+          list.find(item =>
+            item && barePass(item.id) === pass
+          )
+          || list.find(item =>
+            item && String(item.cid ?? "") === pass
+          )
+          || (
+            list.length === 1 && looksLikeCard(list[0])
+              ? list[0]
+              : null
+          );
+
+        if (card) {
+          return acceptCard(pass, card);
+        }
+      } catch (_) {
+        // 使用本地占位。
+      }
+
+      return fallbackCard(pass);
+    }
+
+    function getCard(pass) {
+      if (cardCache.has(pass)) {
+        return Promise.resolve(cardCache.get(pass));
+      }
+
+      if (cardInflight.has(pass)) {
+        return cardInflight.get(pass);
+      }
+
+      const task = loadCard(pass);
+      cardInflight.set(pass, task);
+
+      const remove = () => {
+        if (cardInflight.get(pass) === task) {
+          cardInflight.delete(pass);
+        }
+      };
+
+      task.then(remove, remove);
+      return task;
+    }
+
+    function nameOf(card, pass) {
+      return card?.cn_name
+        || card?.sc_name
+        || card?.md_name
+        || card?.nwbbs_n
+        || card?.cnocg_n
+        || card?.text?.name
+        || card?.jp_name
+        || card?.en_name
+        || "密码 " + normPass(pass);
+    }
+
+    function cardTypeValue(card) {
+      const value = card?.data?.type;
+
+      if (value === undefined || value === null || value === "") {
+        return null;
+      }
+
+      const type = Number(value);
+      return Number.isFinite(type) ? type : null;
+    }
+
+    /* ---------------- YDK 解析（不合并相同卡片） ---------------- */
+
+    function parseYDK(text) {
+      const sections = {
+        main: [],
+        extra: [],
+        side: []
+      };
+
+      let current = null;
+
+      for (const rawLine of text.split(/\r?\n/)) {
+        const line = rawLine.trim();
+        if (!line) continue;
+
+        const lower = line.toLowerCase();
+
+        if (lower === "#main") {
+          current = "main";
+          continue;
+        }
+
+        if (lower === "#extra") {
+          current = "extra";
+          continue;
+        }
+
+        if (lower === "!side" || lower === "#side") {
+          current = "side";
+          continue;
+        }
+
+        if (line.startsWith("#") || line.startsWith("!")) continue;
+        if (!current || !/^\d+$/.test(line)) continue;
+
+        sections[current].push({
+          pass: barePass(line)
+        });
+      }
+
+      return sections;
+    }
+
+    function parsePasswordText(text) {
+      const groups = [];
+
+      for (const rawLine of text.split(/\r?\n/)) {
+        const line = rawLine.trim();
+
+        if (
+          !line
+          || line.startsWith("#")
+          || line.startsWith("!")
+        ) {
+          continue;
+        }
+
+        const tokens = line.split(/[\s,，、;；]+/);
+
+        for (const token of tokens) {
+          if (!/^\d+$/.test(token)) continue;
+          groups.push({ pass: barePass(token) });
+        }
+      }
+
+      return groups;
+    }
+
+    function parseDeckText(text) {
+      const content = String(text || "").replace(/^\uFEFF/, "");
+      const hasSections =
+        /(^|\r?\n)\s*(?:#[ \t]*(?:main|extra|side)|![ \t]*side)\b/im
+          .test(content);
+
+      if (hasSections) {
+        return {
+          sections: parseYDK(content),
+          rawPasswords: false
+        };
+      }
+
+      return {
+        sections: {
+          main: parsePasswordText(content),
+          extra: [],
+          side: []
+        },
+        rawPasswords: true
+      };
+    }
+
+    function totalCount(groups) {
+      return groups.length;
+    }
+
+    function isLegalDeck(sections) {
+      return totalCount(sections.main) < 61
+        && totalCount(sections.extra) < 16
+        && totalCount(sections.side) < 16;
+    }
+
+    async function mapLimit(items, limit, worker) {
+      if (!items.length) return;
+
+      let index = 0;
+
+      await Promise.all(
+        Array.from(
+          { length: Math.min(limit, items.length) },
+          async () => {
+            while (index < items.length) {
+              const current = index++;
+              await worker(items[current], current);
+            }
+          }
+        )
+      );
+    }
+
+    async function classifyRawPasswords(groups, onProgress) {
+      const result = {
+        main: [],
+        extra: [],
+        side: []
+      };
+
+      let finished = 0;
+
+      await mapLimit(groups, MAX_CONCURRENCY, async group => {
+        await getCard(group.pass);
+        finished++;
+        onProgress?.(finished, groups.length);
+      });
+
+      for (const group of groups) {
+        const card = cardCache.get(group.pass);
+        const type = cardTypeValue(card);
+
+        if (type !== null && (type & EXTRA_TYPES)) {
+          result.extra.push(group);
+        } else {
+          result.main.push(group);
+        }
+      }
+
+      return result;
+    }
+
+    async function displayParsedDeck(parsed, defaultTitle) {
+      let sections = parsed.sections;
+
+      const initialTotal =
+        totalCount(sections.main)
+        + totalCount(sections.extra)
+        + totalCount(sections.side);
+
+      if (!initialTotal) {
+        throw new Error("未识别到有效的卡片密码。");
+      }
+
+      if (parsed.rawPasswords) {
+        setNotice("正在识别卡片类型并划分卡组…");
+
+        sections = await classifyRawPasswords(
+          sections.main,
+          (finished, total) => {
+            setNotice(
+              "正在识别卡片类型："
+              + finished + "/" + total
+            );
+          }
+        );
+      }
+
+      if (!isLegalDeck(sections)) {
+        throw new Error("卡组数目不合法，请调整");
+      }
+
+      deck = {
+        defaultTitle,
+        main: sections.main,
+        extra: sections.extra,
+        side: sections.side
+      };
+
+      resetAutoQueue();
+      renderDeck();
+
+      setNotice(
+        parsed.rawPasswords
+          ? "已自动划分主卡组和额外卡组。"
+          : "卡组已通过张数检查。"
+      );
+    }
+
+    function showParseError(error) {
+      deck = null;
+      $("deckView").hidden = true;
+      setNotice(error?.message || String(error), true);
+    }
+
+    async function handleFile(file) {
+      if (!file || parsing || exporting) return;
+
+      parsing = true;
+
+      try {
+        if (file.size > 5 * 1024 * 1024) {
+          throw new Error("文件过大，请确认选择的是 .ydk 文件。");
+        }
+
+        const parsed = parseDeckText(await file.text());
+        const defaultTitle =
+          file.name.replace(/\.ydk$/i, "").trim()
+          || "卡组构筑";
+
+        await displayParsedDeck(parsed, defaultTitle);
+      } catch (error) {
+        showParseError(error);
+      } finally {
+        parsing = false;
+        $("fileInput").value = "";
+      }
+    }
+
+    async function handleTextInput() {
+      if (parsing || exporting) return;
+
+      const text = $("deckTextInput").value;
+
+      if (!text.trim()) {
+        setNotice("请先粘贴 YDK 内容或输入卡片密码。", true);
+        return;
+      }
+
+      parsing = true;
+      $("parseTextBtn").disabled = true;
+
+      try {
+        await displayParsedDeck(
+          parseDeckText(text),
+          "卡组构筑"
+        );
+      } catch (error) {
+        showParseError(error);
+      } finally {
+        parsing = false;
+        $("parseTextBtn").disabled = false;
+      }
+    }
+
+    /* ---------------- 统计与设置 ---------------- */
+
+    function getStats(groups, sectionKey) {
+      const stats = {
+        total: groups.length,
+        unique: 0,
+        monster: 0,
+        spell: 0,
+        trap: 0,
+        fusion: 0,
+        synchro: 0,
+        xyz: 0,
+        link: 0,
+        unknown: 0
+      };
+
+      const uniqueSet = new Set();
+
+      for (const group of groups) {
+        uniqueSet.add(group.pass);
+
+        const type = cardTypeValue(
+          cardCache.get(group.pass)
+        );
+
+        if (type === null) {
+          stats.unknown += 1;
+          continue;
+        }
+
+        if (sectionKey === "extra") {
+          if (type & TYPE_FUSION) {
+            stats.fusion += 1;
+          } else if (type & TYPE_SYNCHRO) {
+            stats.synchro += 1;
+          } else if (type & TYPE_XYZ) {
+            stats.xyz += 1;
+          } else if (type & TYPE_LINK) {
+            stats.link += 1;
+          } else {
+            stats.unknown += 1;
+          }
+        } else {
+          if (type & TYPE_SPELL) {
+            stats.spell += 1;
+          } else if (type & TYPE_TRAP) {
+            stats.trap += 1;
+          } else if (type & TYPE_MONSTER) {
+            stats.monster += 1;
+          } else {
+            stats.unknown += 1;
+          }
+        }
+      }
+
+      stats.unique = uniqueSet.size;
+      return stats;
+    }
+
+    function statsDetail(groups, sectionKey) {
+      const stats = getStats(groups, sectionKey);
+      const parts = sectionKey === "extra"
+        ? [
+            "融合 " + stats.fusion,
+            "同调 " + stats.synchro,
+            "超量 " + stats.xyz,
+            "链接 " + stats.link
+          ]
+        : [
+            "怪兽 " + stats.monster,
+            "魔法 " + stats.spell,
+            "陷阱 " + stats.trap
+          ];
+
+      if (stats.unknown) {
+        parts.push("未分类 " + stats.unknown);
+      }
+
+      return parts.join("　");
+    }
+
+    function getExportTitle() {
+      return (
+        $("titleInput").value.trim()
+        || deck?.defaultTitle
+        || "卡组构筑"
+      ).slice(0, 100);
+    }
+
+    function getDuelist() {
+      return $("duelistInput").value.trim().slice(0, 50);
+    }
+
+    function isShowDate() {
+      return $("showDateToggle").checked;
+    }
+
+    function getProxyPrefix() {
+      return $("proxyInput").value.trim();
+    }
+
+    function formatDateTime() {
+      return new Date().toLocaleString("zh-CN", {
+        hour12: false
+      });
+    }
+
+    /* ---------------- 页面卡组显示 ---------------- */
+
+    function markBrokenImage(image) {
+      image.style.visibility = "hidden";
+
+      const art = image.closest(".card-art");
+      if (art) art.classList.add("no-image");
+    }
+
+    function createCard(group) {
+      const article = document.createElement("article");
+      article.className = "deck-card";
+      article.dataset.pass = group.pass;
+      article.tabIndex = 0;
+      article.setAttribute("role", "button");
+      article.setAttribute("aria-label", "查看卡片详情");
+
+      const art = document.createElement("div");
+      art.className = "card-art";
+
+      const image = document.createElement("img");
+      image.loading = "lazy";
+      image.decoding = "async";
+      image.referrerPolicy = "no-referrer";
+      image.alt = "卡片";
+      image.src = cardArtUrl(group.pass, currentDisplayVariant());
+      image.addEventListener(
+        "error",
+        () => markBrokenImage(image)
+      );
+
+      art.appendChild(image);
+      article.appendChild(art);
+
+      const open = () => openCard(group.pass);
+
+      article.addEventListener("click", open);
+      article.addEventListener("keydown", event => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          open();
+        }
+      });
+
+      return article;
+    }
+
+    function renderBoard(container) {
+      container.replaceChildren();
+
+      const board = document.createElement("div");
+      board.className = "board";
+
+      const header = document.createElement("div");
+      header.className = "board-header";
+
+      const titleRow = document.createElement("div");
+      titleRow.className = "board-title-row";
+
+      const title = document.createElement("h2");
+      title.className = "board-title";
+      title.textContent = getExportTitle();
+      titleRow.appendChild(title);
+
+      if (isShowDate()) {
+        const date = document.createElement("div");
+        date.className = "board-date";
+        date.textContent = formatDateTime();
+        titleRow.appendChild(date);
+      }
+
+      const subtitle = document.createElement("div");
+      subtitle.className = "board-subtitle";
+      subtitle.textContent =
+        "主卡组 " + totalCount(deck.main) + " 张　"
+        + "额外卡组 " + totalCount(deck.extra) + " 张　"
+        + "副卡组 " + totalCount(deck.side) + " 张";
+
+      header.append(titleRow, subtitle);
+      board.appendChild(header);
+
+      const definitions = [
+        ["main", "主卡组", deck.main],
+        ["extra", "额外卡组", deck.extra],
+        ["side", "副卡组", deck.side]
+      ].filter(([, , groups]) => groups.length);
+
+      for (const [key, name, groups] of definitions) {
+        const section = document.createElement("section");
+        section.className = "board-section";
+
+        const heading = document.createElement("div");
+        heading.className = "board-section-heading";
+
+        const headingTitle = document.createElement("h3");
+        headingTitle.textContent = name;
+
+        const meta = document.createElement("div");
+        meta.className = "board-section-meta";
+
+        const totalInfo = document.createElement("span");
+        totalInfo.dataset.total = key;
+
+        const detailInfo = document.createElement("span");
+        detailInfo.dataset.detail = key;
+
+        meta.append(totalInfo, detailInfo);
+        heading.append(headingTitle, meta);
+
+        const scroll = document.createElement("div");
+        scroll.className = "card-scroll";
+
+        const grid = document.createElement("div");
+        grid.className = "card-grid";
+
+        for (const group of groups) {
+          grid.appendChild(createCard(group));
+        }
+
+        scroll.appendChild(grid);
+        section.append(heading, scroll);
+        board.appendChild(section);
+      }
+
+      const duelist = getDuelist();
+
+      if (duelist) {
+        const footer = document.createElement("div");
+        footer.className = "board-footer";
+        footer.textContent = "决斗者：" + duelist;
+        board.appendChild(footer);
+      }
+
+      container.appendChild(board);
+      updateBoardStats();
+    }
+
+    function updateBoardStats() {
+      if (!deck) return;
+
+      const definitions = [
+        ["main", deck.main],
+        ["extra", deck.extra],
+        ["side", deck.side]
+      ];
+
+      for (const [key, groups] of definitions) {
+        const total = document.querySelector(
+          '#deckBoard [data-total="' + key + '"]'
+        );
+
+        const detail = document.querySelector(
+          '#deckBoard [data-detail="' + key + '"]'
+        );
+
+        if (total) {
+          total.textContent =
+            totalCount(groups) + " 张 / "
+            + getStats(groups, key).unique + " 种";
+        }
+
+        if (detail) {
+          detail.textContent = statsDetail(groups, key);
+        }
+      }
+    }
+
+    function updateBoardTitle() {
+      const title = document.querySelector(
+        "#deckBoard .board-title"
+      );
+
+      if (title) {
+        title.textContent = getExportTitle();
+      }
+    }
+
+    function updateBoardFooter() {
+      const board = document.querySelector("#deckBoard .board");
+      if (!board) return;
+
+      let footer = board.querySelector(".board-footer");
+      const duelist = getDuelist();
+
+      if (duelist) {
+        if (!footer) {
+          footer = document.createElement("div");
+          footer.className = "board-footer";
+          board.appendChild(footer);
+        }
+
+        footer.textContent = "决斗者：" + duelist;
+      } else if (footer) {
+        footer.remove();
+      }
+    }
+
+    function updateBoardDate() {
+      const board = document.querySelector("#deckBoard .board");
+      if (!board) return;
+
+      const titleRow = board.querySelector(
+        ".board-title-row"
+      );
+
+      let date = board.querySelector(".board-date");
+
+      if (isShowDate()) {
+        if (!date) {
+          date = document.createElement("div");
+          date.className = "board-date";
+          titleRow.appendChild(date);
+        }
+
+        date.textContent = formatDateTime();
+      } else if (date) {
+        date.remove();
+      }
+    }
+
+    function resetAutoQueue() {
+      autoVersion++;
+      autoQueue.length = 0;
+      autoQueued.clear();
+    }
+
+    function queueCard(pass) {
+      if (cardCache.has(pass) || autoQueued.has(pass)) {
+        return;
+      }
+
+      autoQueued.add(pass);
+      autoQueue.push({
+        pass,
+        version: autoVersion
+      });
+
+      pumpAutoQueue();
+    }
+
+    function pumpAutoQueue() {
+      while (
+        autoActive < MAX_CONCURRENCY
+        && autoQueue.length
+      ) {
+        const job = autoQueue.shift();
+
+        if (job.version !== autoVersion) {
+          autoQueued.delete(job.pass);
+          continue;
+        }
+
+        autoActive++;
+
+        getCard(job.pass)
+          .then(() => updateBoardStats())
+          .catch(() => {})
+          .finally(() => {
+            autoActive--;
+            autoQueued.delete(job.pass);
+            pumpAutoQueue();
+          });
+      }
+    }
+
+    // 仅用于网络请求去重：同一张卡只请求一次
+    function uniqueGroups(source) {
+      const map = new Map();
+
+      for (const group of [
+        ...source.main,
+        ...source.extra,
+        ...source.side
+      ]) {
+        if (!map.has(group.pass)) {
+          map.set(group.pass, group);
+        }
+      }
+
+      return [...map.values()];
+    }
+
+    async function ensureCardsFor(source, onProgress) {
+      const groups = uniqueGroups(source);
+      let finished = 0;
+
+      await mapLimit(
+        groups,
+        MAX_CONCURRENCY,
+        async group => {
+          await getCard(group.pass);
+          finished++;
+          onProgress?.(finished, groups.length);
+        }
+      );
+    }
+
+    async function ensureAllCards(onProgress) {
+      await ensureCardsFor(deck, onProgress);
+      updateBoardStats();
+    }
+
+    function renderDeck() {
+      $("titleInput").value = "";
+      $("titleInput").placeholder = deck.defaultTitle;
+      $("titleHint").textContent =
+        "留空时使用：" + deck.defaultTitle;
+
+      $("exportStatus").textContent = "";
+
+      if (cardObserver) {
+        cardObserver.disconnect();
+      }
+
+      renderBoard($("deckBoard"));
+      $("deckView").hidden = false;
+
+      prefetchDeckImages();
+
+      if (!("IntersectionObserver" in window)) {
+        uniqueGroups(deck)
+          .slice(0, 20)
+          .forEach(group => queueCard(group.pass));
+        return;
+      }
+
+      cardObserver = new IntersectionObserver(entries => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+
+          const pass = entry.target.dataset.pass;
+          cardObserver.unobserve(entry.target);
+          queueCard(pass);
+        }
+      }, {
+        rootMargin: "600px 0px"
+      });
+
+      document.querySelectorAll(
+        "#deckBoard .deck-card"
+      ).forEach(element => {
+        cardObserver.observe(element);
+      });
+    }
+
+    /* ---------------- 卡片详情 ---------------- */
+
+    function closeModal() {
+      modalToken++;
+      $("modal").hidden = true;
+      document.body.style.overflow = "";
+    }
+
+    async function openCard(pass) {
+      const token = ++modalToken;
+      modalPass = pass;
+
+      const modalImage = $("modalImage");
+      modalImage.style.visibility = "";
+      modalImage.src = cardArtUrl(pass, DETAIL_ART_VARIANT);
+
+      $("modalName").textContent = "正在读取资料…";
+      $("modalTypes").textContent = "";
+      $("modalDesc").textContent = "";
+      $("modalPdesc").hidden = true;
+      $("modalNote").textContent = "";
+      $("modalRetry").hidden = true;
+      $("modalLink").href = cardWebUrl(pass);
+
+      $("modal").hidden = false;
+      document.body.style.overflow = "hidden";
+
+      const card = await getCard(pass);
+
+      if (token !== modalToken) return;
+
+      $("modalName").textContent = nameOf(card, pass);
+      $("modalTypes").textContent = card.text?.types || "";
+      $("modalDesc").textContent =
+        card.text?.desc
+        || (card.__fallback
+          ? "暂时无法获取这张卡的资料。"
+          : "暂无效果文本。");
+
+      const pdesc = card.text?.pdesc || "";
+      $("modalPdesc").hidden = !pdesc;
+      $("modalPdesc").textContent = pdesc;
+
+      $("modalNote").textContent = card.__fallback
+        ? "可以点击“重试”重新获取资料。"
+        : "";
+
+      $("modalRetry").hidden = !card.__fallback;
+      updateBoardStats();
+    }
+
+    /* ---------------- 缩略图加载与缓存 ---------------- */
+
+    function loadImage(url, cancelSet) {
+      return new Promise(resolve => {
+        const image = new Image();
+        let finished = false;
+        let timer;
+        let cancel;
+
+        function finish(value) {
+          if (finished) return;
+
+          finished = true;
+          clearTimeout(timer);
+          image.onload = null;
+          image.onerror = null;
+
+          if (cancelSet) {
+            cancelSet.delete(cancel);
+          }
+
+          resolve(value);
+        }
+
+        cancel = () => finish(null);
+
+        if (cancelSet) {
+          cancelSet.add(cancel);
+        }
+
+        image.crossOrigin = "anonymous";
+        image.referrerPolicy = "no-referrer";
+        image.onload = () => finish(image);
+        image.onerror = () => finish(null);
+
+        timer = setTimeout(
+          () => finish(null),
+          15000
+        );
+
+        image.src = url;
+      });
+    }
+
+    async function loadExportImage(url, cancelSet) {
+      const direct = await loadImage(url, cancelSet);
+
+      if (direct) return direct;
+
+      const proxy = getProxyPrefix();
+      if (!proxy) return null;
+
+      return loadImage(
+        proxy + encodeURIComponent(url),
+        cancelSet
+      );
+    }
+
+    function getImage(pass, cancelSet) {
+      if (imageCache.has(pass)) {
+        return Promise.resolve(imageCache.get(pass));
+      }
+
+      const existing = imageJobs.get(pass);
+      if (existing) return existing;
+
+      const job = loadExportImage(
+        cardArtUrl(pass, EXPORT_ART_VARIANT),
+        cancelSet
+      ).then(image => {
+        if (image) {
+          imageCache.set(pass, image);
+        }
+
+        imageJobs.delete(pass);
+        return image;
+      });
+
+      imageJobs.set(pass, job);
+      return job;
+    }
+
+    async function prefetchDeckImages() {
+      const version = ++prefetchVersion;
+      const groups = uniqueGroups(deck);
+
+      await mapLimit(
+        groups,
+        MAX_CONCURRENCY,
+        async group => {
+          if (version !== prefetchVersion) return;
+          await getImage(group.pass, null);
+        }
+      );
+    }
+
+    // 等待某个卡组的全部卡图（用于批量生成，不设总超时）
+    async function loadImagesFor(source, cancelSet) {
+      const groups = uniqueGroups(source);
+
+      await Promise.allSettled(
+        groups.map(group => getImage(group.pass, cancelSet))
+      );
+
+      const images = new Map();
+
+      for (const group of groups) {
+        const image = imageCache.get(group.pass);
+
+        if (image) {
+          images.set(group.pass, image);
+        }
+      }
+
+      return images;
+    }
+
+    /* ---------------- 绘制导出图片 ---------------- */
+
+    function exportSections(source) {
+      return [
+        { key: "main", title: "主卡组", groups: source.main },
+        { key: "extra", title: "额外卡组", groups: source.extra },
+        { key: "side", title: "副卡组", groups: source.side }
+      ].filter(section => section.groups.length);
+    }
+
+    function exportLayout(source, duelist) {
+      const artWidth = EXPORT_ART_WIDTH;
+      const artHeight = EXPORT_ART_HEIGHT;
+      const gap = 8;
+      const padding = 32;
+      const columns = COLUMNS_PER_ROW;
+
+      const contentWidth =
+        columns * artWidth + (columns - 1) * gap;
+
+      const width = contentWidth + padding * 2;
+      const cellHeight = artHeight + gap;
+
+      let y = 100;
+      const blocks = [];
+
+      for (const section of exportSections(source)) {
+        const rows = Math.ceil(
+          section.groups.length / columns
+        );
+
+        const block = {
+          ...section,
+          y,
+          height: 46 + rows * cellHeight + 10
+        };
+
+        blocks.push(block);
+        y += block.height + 12;
+      }
+
+      return {
+        width,
+        height: y + (duelist ? 26 : 8),
+        padding,
+        gap,
+        columns,
+        artWidth,
+        artHeight,
+        cellHeight,
+        sections: blocks
+      };
+    }
+
+    function fitText(ctx, text, maxWidth) {
+      let result = "";
+
+      for (const char of String(text)) {
+        if (
+          ctx.measureText(result + char).width
+          > maxWidth
+        ) {
+          return result + "…";
+        }
+
+        result += char;
+      }
+
+      return result;
+    }
+
+    function drawPlaceholder(
+      ctx, x, y, width, height
+    ) {
+      ctx.fillStyle = "#26334c";
+      ctx.fillRect(x, y, width, height);
+
+      ctx.strokeStyle = "#536480";
+      ctx.strokeRect(
+        x + .5, y + .5,
+        width - 1, height - 1
+      );
+
+      ctx.fillStyle = "#a6b4cf";
+      ctx.textAlign = "center";
+      ctx.font = "700 16px sans-serif";
+      ctx.fillText("?", x + width / 2, y + height / 2 + 5);
+      ctx.textAlign = "left";
+    }
+
+    function drawExportImage(source, images, options) {
+      const opts = options || {};
+      const title = opts.title !== undefined
+        ? opts.title
+        : getExportTitle();
+
+      const duelist = opts.duelist !== undefined
+        ? opts.duelist
+        : getDuelist();
+
+      const showDate = opts.showDate !== undefined
+        ? opts.showDate
+        : isShowDate();
+
+      const layout = exportLayout(source, duelist);
+      const canvas = document.createElement("canvas");
+
+      canvas.width = layout.width;
+      canvas.height = Math.ceil(layout.height);
+
+      const ctx = canvas.getContext("2d");
+      const padding = layout.padding;
+
+      ctx.fillStyle = "#0b1020";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      const gradient = ctx.createLinearGradient(
+        padding, 0, padding + 200, 0
+      );
+
+      gradient.addColorStop(0, "#8b6cff");
+      gradient.addColorStop(1, "#8b6cff00");
+
+      ctx.fillStyle = gradient;
+      ctx.fillRect(padding, 18, 200, 3);
+
+      const dateWidth = showDate ? 140 : 0;
+
+      ctx.fillStyle = "#f3f5ff";
+      ctx.font =
+        '700 24px "Microsoft YaHei", sans-serif';
+
+      ctx.fillText(
+        fitText(
+          ctx,
+          title,
+          layout.width - padding * 2 - dateWidth
+        ),
+        padding,
+        50
+      );
+
+      if (showDate) {
+        ctx.textAlign = "right";
+        ctx.fillStyle = "#7f8da9";
+        ctx.font =
+          '12px "Microsoft YaHei", sans-serif';
+        ctx.fillText(
+          formatDateTime(),
+          layout.width - padding,
+          50
+        );
+        ctx.textAlign = "left";
+      }
+
+      ctx.fillStyle = "#a9b7d1";
+      ctx.font =
+        '13px "Microsoft YaHei", sans-serif';
+
+      ctx.fillText(
+        "主卡组 " + totalCount(source.main) + " 张　"
+        + "额外卡组 " + totalCount(source.extra) + " 张　"
+        + "副卡组 " + totalCount(source.side) + " 张",
+        padding,
+        76
+      );
+
+      for (const section of layout.sections) {
+        const stats = getStats(
+          section.groups,
+          section.key
+        );
+
+        ctx.fillStyle = "#e8ebfa";
+        ctx.font =
+          '700 16px "Microsoft YaHei", sans-serif';
+
+        ctx.fillText(
+          section.title,
+          padding,
+          section.y + 16
+        );
+
+        ctx.textAlign = "right";
+        ctx.fillStyle = "#8e9cba";
+        ctx.font =
+          '12px "Microsoft YaHei", sans-serif';
+        ctx.fillText(
+          stats.total + " 张 / "
+          + stats.unique + " 种",
+          layout.width - padding,
+          section.y + 15
+        );
+        ctx.textAlign = "left";
+
+        ctx.fillStyle = "#a9b7d1";
+        ctx.font =
+          '12px "Microsoft YaHei", sans-serif';
+
+        ctx.fillText(
+          statsDetail(
+            section.groups,
+            section.key
+          ),
+          padding,
+          section.y + 36
+        );
+
+        section.groups.forEach((group, index) => {
+          const column = index % layout.columns;
+          const row = Math.floor(
+            index / layout.columns
+          );
+
+          const x = padding
+            + column * (
+              layout.artWidth + layout.gap
+            );
+
+          const y = section.y + 46
+            + row * layout.cellHeight;
+
+          const width = layout.artWidth;
+          const height = layout.artHeight;
+          const image = images.get(group.pass);
+
+          ctx.fillStyle = "#f4f4f4";
+          ctx.fillRect(
+            x - 1, y - 1,
+            width + 2, height + 2
+          );
+
+          if (image) {
+            ctx.drawImage(
+              image, x, y, width, height
+            );
+          } else {
+            drawPlaceholder(
+              ctx, x, y, width, height
+            );
+          }
+        });
+      }
+
+      if (duelist) {
+        ctx.fillStyle = "#c7d2e8";
+        ctx.font =
+          '12px "Microsoft YaHei", sans-serif';
+
+        ctx.fillText(
+          "决斗者：" + duelist,
+          padding,
+          layout.height - 10
+        );
+      }
+
+      return canvas;
+    }
+
+    function canvasToBlob(canvas) {
+      return new Promise(resolve => {
+        canvas.toBlob(resolve, "image/png");
+      });
+    }
+
+    /* ---------------- 单张导出（可停止） ---------------- */
+
+    function cancelledError() {
+      const error = new Error("导出已停止");
+      error.cancelled = true;
+      return error;
+    }
+
+    function checkCancelled(run) {
+      if (run.cancelled) {
+        throw cancelledError();
+      }
+    }
+
+    function setExportButton(mode) {
+      const button = $("exportBtn");
+
+      if (mode === "stop") {
+        button.textContent = "停止";
+        button.classList.add("stop");
+        button.disabled = false;
+      } else if (mode === "stopping") {
+        button.textContent = "正在停止…";
+        button.classList.add("stop");
+        button.disabled = true;
+      } else {
+        button.textContent = "生成并保存 PNG";
+        button.classList.remove("stop");
+        button.disabled = false;
+      }
+    }
+
+    function stopExport() {
+      if (!exportRun) return;
+
+      exportRun.cancelled = true;
+
+      for (const cancel of [...exportRun.loaders]) {
+        cancel();
+      }
+
+      $("exportStatus").textContent =
+        "正在停止导出…";
+
+      setExportButton("stopping");
+    }
+
+    async function runExport() {
+      if (exportRun) {
+        stopExport();
+        return;
+      }
+
+      if (!deck || exporting) return;
+
+      if (batchRun) {
+        $("exportStatus").textContent =
+          "请先停止批量生成。";
+        return;
+      }
+
+      exporting = true;
+
+      const run = {
+        cancelled: false,
+        loaders: new Set()
+      };
+
+      exportRun = run;
+
+      const status = $("exportStatus");
+
+      setExportButton("stop");
+
+      try {
+        status.textContent = "正在补齐卡片资料…";
+
+        await ensureAllCards(
+          (finished, total) => {
+            if (!run.cancelled) {
+              status.textContent =
+                "正在补齐卡片资料："
+                + finished + "/" + total;
+            }
+          }
+        );
+
+        checkCancelled(run);
+
+        const groups = uniqueGroups(deck);
+
+        status.textContent = "正在准备卡图…";
+
+        await Promise.race([
+          Promise.allSettled(
+            groups.map(group =>
+              getImage(group.pass, run.loaders)
+            )
+          ),
+          new Promise(resolve => {
+            setTimeout(resolve, 5000);
+          })
+        ]);
+
+        checkCancelled(run);
+
+        const images = new Map();
+        let loaded = 0;
+
+        for (const group of groups) {
+          const image = imageCache.get(group.pass);
+
+          if (image) {
+            images.set(group.pass, image);
+            loaded++;
+          }
+        }
+
+        if (!loaded) {
+          throw new Error(
+            "所有卡图均读取失败。请检查网络或图片代理设置。"
+          );
+        }
+
+        status.textContent = "正在生成 PNG 图片…";
+
+        const canvas = drawExportImage(deck, images);
+
+        const blob = await canvasToBlob(canvas);
+
+        checkCancelled(run);
+
+        if (!blob) {
+          throw new Error("浏览器未能生成 PNG 图片。");
+        }
+
+        downloadBlob(
+          blob,
+          safeFileBase(getExportTitle()) + ".png"
+        );
+
+        const failed = groups.length - loaded;
+
+        status.textContent = failed
+          ? "PNG 已保存；其中 " + failed
+            + " 张卡图读取失败，已使用占位图。"
+          : "PNG 构筑图片已生成并保存。";
+      } catch (error) {
+        if (error.cancelled || run.cancelled) {
+          status.textContent = "已停止导出，未保存图片。";
+        } else {
+          status.textContent =
+            "导出失败："
+            + (error?.message || String(error));
+        }
+      } finally {
+        if (exportRun === run) {
+          exportRun = null;
+        }
+
+        exporting = false;
+        setExportButton("idle");
+      }
+    }
+
+    /* ---------------- ZIP 生成（纯前端，无外部库） ---------------- */
+
+    let crc32Table = null;
+
+    function getCrc32Table() {
+      if (crc32Table) return crc32Table;
+
+      crc32Table = new Uint32Array(256);
+
+      for (let n = 0; n < 256; n++) {
+        let c = n;
+
+        for (let k = 0; k < 8; k++) {
+          c = c & 1
+            ? 0xEDB88320 ^ (c >>> 1)
+            : c >>> 1;
+        }
+
+        crc32Table[n] = c >>> 0;
+      }
+
+      return crc32Table;
+    }
+
+    function crc32(bytes) {
+      const table = getCrc32Table();
+      let crc = 0xFFFFFFFF;
+
+      for (let i = 0; i < bytes.length; i++) {
+        crc = table[(crc ^ bytes[i]) & 0xFF] ^ (crc >>> 8);
+      }
+
+      return (crc ^ 0xFFFFFFFF) >>> 0;
+    }
+
+    // files: [{ name, data: Uint8Array }]
+    function makeZip(files) {
+      const encoder = new TextEncoder();
+      const chunks = [];
+      const central = [];
+      let offset = 0;
+
+      for (const file of files) {
+        const nameBytes = encoder.encode(file.name);
+        const data = file.data;
+        const crc = crc32(data);
+
+        // 本地文件头
+        const local = new Uint8Array(30 + nameBytes.length);
+        const lv = new DataView(local.buffer);
+
+        lv.setUint32(0, 0x04034b50, true);
+        lv.setUint16(4, 20, true);
+        lv.setUint16(6, 0x0800, true); // UTF-8 文件名
+        lv.setUint16(8, 0, true);      // 存储方式（不压缩）
+        lv.setUint16(10, 0, true);
+        lv.setUint16(12, 0x21, true);  // 1980-01-01
+        lv.setUint32(14, crc, true);
+        lv.setUint32(18, data.length, true);
+        lv.setUint32(22, data.length, true);
+        lv.setUint16(26, nameBytes.length, true);
+        lv.setUint16(28, 0, true);
+        local.set(nameBytes, 30);
+
+        chunks.push(local, data);
+
+        // 中央目录项
+        const cen = new Uint8Array(46 + nameBytes.length);
+        const cv = new DataView(cen.buffer);
+
+        cv.setUint32(0, 0x02014b50, true);
+        cv.setUint16(4, 20, true);
+        cv.setUint16(6, 20, true);
+        cv.setUint16(8, 0x0800, true);
+        cv.setUint16(10, 0, true);
+        cv.setUint16(12, 0, true);
+        cv.setUint16(14, 0x21, true);
+        cv.setUint32(16, crc, true);
+        cv.setUint32(20, data.length, true);
+        cv.setUint32(24, data.length, true);
+        cv.setUint16(28, nameBytes.length, true);
+        cv.setUint16(30, 0, true);
+        cv.setUint16(32, 0, true);
+        cv.setUint16(34, 0, true);
+        cv.setUint16(36, 0, true);
+        cv.setUint32(38, 0, true);
+        cv.setUint32(42, offset, true);
+        cen.set(nameBytes, 46);
+
+        central.push(cen);
+
+        offset += local.length + data.length;
+      }
+
+      let centralSize = 0;
+      for (const item of central) {
+        centralSize += item.length;
+      }
+
+      const end = new Uint8Array(22);
+      const ev = new DataView(end.buffer);
+
+      ev.setUint32(0, 0x06054b50, true);
+      ev.setUint16(4, 0, true);
+      ev.setUint16(6, 0, true);
+      ev.setUint16(8, files.length, true);
+      ev.setUint16(10, files.length, true);
+      ev.setUint32(12, centralSize, true);
+      ev.setUint32(16, offset, true);
+      ev.setUint16(20, 0, true);
+
+      return new Blob(
+        [...chunks, ...central, end],
+        { type: "application/zip" }
+      );
+    }
+
+    /* ---------------- 批量生成（可停止，保留已生成部分） ---------------- */
+
+    function setBatchButton(mode) {
+      const button = $("batchExportBtn");
+
+      if (mode === "stop") {
+        button.textContent = "停止";
+        button.classList.add("stop");
+        button.disabled = false;
+      } else if (mode === "stopping") {
+        button.textContent = "正在停止…";
+        button.classList.add("stop");
+        button.disabled = true;
+      } else {
+        button.textContent = "批量生成并下载 ZIP";
+        button.classList.remove("stop");
+        button.disabled = false;
+      }
+    }
+
+    function stopBatchExport() {
+      if (!batchRun) return;
+
+      batchRun.cancelled = true;
+
+      for (const cancel of [...batchRun.loaders]) {
+        cancel();
+      }
+
+      setBatchStatus("正在停止批量生成…");
+      setBatchButton("stopping");
+    }
+
+    async function runBatchExport() {
+      if (batchRun) {
+        stopBatchExport();
+        return;
+      }
+
+      if (!batchFiles.length) {
+        setBatchStatus("请先选择或拖入 .ydk 文件。", true);
+        return;
+      }
+
+      if (exportRun) {
+        setBatchStatus("请先停止当前的单张导出。", true);
+        return;
+      }
+
+      const run = {
+        cancelled: false,
+        loaders: new Set()
+      };
+
+      batchRun = run;
+
+      const total = batchFiles.length;
+      const generated = [];
+      const errors = [];
+      const usedNames = new Set();
+      let processed = 0;
+
+      setBatchButton("stop");
+
+      try {
+        for (let i = 0; i < total; i++) {
+          if (run.cancelled) break;
+
+          const file = batchFiles[i];
+          processed = i + 1;
+
+          setBatchStatus(
+            "正在生成 " + (i + 1) + "/" + total
+            + "：" + file.name
+          );
+
+          try {
+            const parsed = parseDeckText(file.text);
+            let sections = parsed.sections;
+
+            if (
+              !sections.main.length
+              && !sections.extra.length
+              && !sections.side.length
+            ) {
+              throw new Error("未识别到有效的卡片密码");
+            }
+
+            if (parsed.rawPasswords) {
+              sections = await classifyRawPasswords(
+                sections.main
+              );
+            }
+
+            if (!isLegalDeck(sections)) {
+              throw new Error("卡组数目不合法，请调整");
+            }
+
+            const baseTitle =
+              file.name.replace(/\.ydk$/i, "").trim()
+              || "卡组构筑";
+
+            const source = {
+              defaultTitle: baseTitle,
+              main: sections.main,
+              extra: sections.extra,
+              side: sections.side
+            };
+
+            if (run.cancelled) break;
+
+            await ensureCardsFor(source);
+
+            if (run.cancelled) break;
+
+            const images = await loadImagesFor(
+              source,
+              run.loaders
+            );
+
+            if (run.cancelled) break;
+
+            const canvas = drawExportImage(
+              source,
+              images,
+              { title: baseTitle }
+            );
+
+            const blob = await canvasToBlob(canvas);
+
+            if (run.cancelled) break;
+
+            if (!blob) {
+              throw new Error("浏览器未能生成 PNG 图片");
+            }
+
+            const data = new Uint8Array(
+              await blob.arrayBuffer()
+            );
+
+            const base = safeFileBase(baseTitle);
+            let name = base + ".png";
+            let n = 2;
+
+            while (usedNames.has(name)) {
+              name = base + " (" + n + ").png";
+              n++;
+            }
+
+            usedNames.add(name);
+            generated.push({ name, data });
+          } catch (error) {
+            if (!run.cancelled) {
+              errors.push(
+                file.name + "："
+                + (error?.message || String(error))
+              );
+            }
+          }
+        }
+
+        if (generated.length) {
+          setBatchStatus("正在打包 ZIP…");
+
+          const zip = makeZip(generated);
+          downloadBlob(zip, "构筑图片_批量.zip");
+        }
+
+        const notGenerated = total - generated.length - errors.length;
+        const parts = [];
+
+        if (run.cancelled) {
+          parts.push("已停止批量生成");
+        } else {
+          parts.push("批量生成完成");
+        }
+
+        parts.push("成功 " + generated.length + " 张");
+
+        if (errors.length) {
+          parts.push("失败 " + errors.length + " 张");
+        }
+
+        if (notGenerated > 0) {
+          parts.push("未生成 " + notGenerated + " 张");
+        }
+
+        let message = parts.join("，") + "。";
+
+        if (generated.length) {
+          message += " 已下载 ZIP 压缩包。";
+        }
+
+        if (errors.length) {
+          message += "\n" + errors.join("\n");
+        }
+
+        setBatchStatus(
+          message,
+          errors.length > 0 && !generated.length
+        );
+      } catch (error) {
+        setBatchStatus(
+          "批量生成失败："
+          + (error?.message || String(error)),
+          true
+        );
+      } finally {
+        if (batchRun === run) {
+          batchRun = null;
+        }
+
+        setBatchButton("idle");
+      }
+    }
+
+    /* ---------------- 批量文件列表 ---------------- */
+
+    function renderBatchList() {
+      const list = $("batchFileList");
+      list.replaceChildren();
+
+      for (const file of batchFiles) {
+        const li = document.createElement("li");
+        li.textContent = file.name;
+        list.appendChild(li);
+      }
+
+      $("batchClearBtn").hidden = !batchFiles.length;
+    }
+
+    async function addBatchFiles(fileList) {
+      if (batchRun) {
+        setBatchStatus("批量生成进行中，无法添加文件。", true);
+        return;
+      }
+
+      const files = Array.from(fileList || []);
+
+      if (!files.length) return;
+
+      const remain = MAX_BATCH_FILES - batchFiles.length;
+
+      if (remain <= 0) {
+        setBatchStatus(
+          "一次最多同时批量生成 " + MAX_BATCH_FILES
+          + " 个文件。",
+          true
+        );
+        return;
+      }
+
+      const accepted = files.slice(0, remain);
+      const skipped = files.length - accepted.length;
+      const failed = [];
+
+      for (const file of accepted) {
+        try {
+          if (file.size > 5 * 1024 * 1024) {
+            throw new Error("文件过大");
+          }
+
+          batchFiles.push({
+            name: file.name,
+            text: await file.text()
+          });
+        } catch (error) {
+          failed.push(
+            file.name + "："
+            + (error?.message || String(error))
+          );
+        }
+      }
+
+      renderBatchList();
+
+      let message =
+        "已添加 " + accepted.length + " 个文件，当前共 "
+        + batchFiles.length + " 个。";
+
+      if (skipped > 0) {
+        message +=
+          " 超出上限，已忽略 " + skipped + " 个。";
+      }
+
+      if (failed.length) {
+        message += "\n" + failed.join("\n");
+      }
+
+      setBatchStatus(message, failed.length > 0);
+    }
+
+    /* ---------------- 下载工具 ---------------- */
+
+    function safeFileBase(name) {
+      return String(name || "ygo-deck")
+        .replace(/[\\/:*?"<>|]+/g, "_")
+        .trim()
+        .slice(0, 80) || "ygo-deck";
+    }
+
+    function downloadBlob(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+
+      setTimeout(
+        () => URL.revokeObjectURL(url),
+        10000
+      );
+    }
+
+    /* ---------------- 事件绑定 ---------------- */
+
+    $("fileInput").addEventListener("change", event => {
+      handleFile(event.target.files[0]);
+    });
+
+    $("parseTextBtn").addEventListener(
+      "click",
+      handleTextInput
+    );
+
+    $("clearTextBtn").addEventListener("click", () => {
+      $("deckTextInput").value = "";
+      $("deckTextInput").focus();
+    });
+
+    $("titleInput").addEventListener(
+      "input",
+      updateBoardTitle
+    );
+
+    $("duelistInput").addEventListener(
+      "input",
+      updateBoardFooter
+    );
+
+    $("showDateToggle").addEventListener(
+      "change",
+      updateBoardDate
+    );
+
+    $("exportBtn").addEventListener("click", runExport);
+
+    $("batchExportBtn").addEventListener(
+      "click",
+      runBatchExport
+    );
+
+    $("batchFileInput").addEventListener(
+      "change",
+      event => {
+        addBatchFiles(event.target.files);
+        event.target.value = "";
+      }
+    );
+
+    $("batchClearBtn").addEventListener("click", () => {
+      batchFiles = [];
+      renderBatchList();
+      setBatchStatus("");
+    });
+
+    $("modalClose").addEventListener(
+      "click",
+      closeModal
+    );
+
+    $("modal").addEventListener("click", event => {
+      if (event.target === $("modal")) {
+        closeModal();
+      }
+    });
+
+    document.addEventListener("keydown", event => {
+      if (
+        event.key === "Escape"
+        && !$("modal").hidden
+      ) {
+        closeModal();
+      }
+    });
+
+    $("modalImage").addEventListener("error", event => {
+      markBrokenImage(event.target);
+    });
+
+    $("modalRetry").addEventListener("click", () => {
+      if (modalPass) openCard(modalPass);
+    });
+
+    const dropZone = $("dropZone");
+
+    ["dragenter", "dragover"].forEach(type => {
+      dropZone.addEventListener(type, event => {
+        event.preventDefault();
+        dropZone.classList.add("dragging");
+      });
+    });
+
+    ["dragleave", "drop"].forEach(type => {
+      dropZone.addEventListener(type, event => {
+        event.preventDefault();
+        dropZone.classList.remove("dragging");
+      });
+    });
+
+    dropZone.addEventListener("drop", event => {
+      const file = event.dataTransfer?.files?.[0];
+      if (file) handleFile(file);
+    });
+
+    const batchDropZone = $("batchDropZone");
+
+    ["dragenter", "dragover"].forEach(type => {
+      batchDropZone.addEventListener(type, event => {
+        event.preventDefault();
+        batchDropZone.classList.add("dragging");
+      });
+    });
+
+    ["dragleave", "drop"].forEach(type => {
+      batchDropZone.addEventListener(type, event => {
+        event.preventDefault();
+        batchDropZone.classList.remove("dragging");
+      });
+    });
+
+    batchDropZone.addEventListener("drop", event => {
+      addBatchFiles(event.dataTransfer?.files);
+    });
+  </script>
+</body>
+</html>
